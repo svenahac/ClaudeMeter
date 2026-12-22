@@ -102,7 +102,15 @@ extension UsageAPIResponse {
         guard let rawValue else {
             return Date().addingTimeInterval(fallback)
         }
-        guard let date = formatter.date(from: rawValue) else {
+        if let date = formatter.date(from: rawValue) {
+            return date
+        }
+
+        // The API also sends whole-second timestamps, which a formatter
+        // configured with .withFractionalSeconds rejects.
+        let wholeSecondFormatter = ISO8601DateFormatter()
+        wholeSecondFormatter.formatOptions = [.withInternetDateTime]
+        guard let date = wholeSecondFormatter.date(from: rawValue) else {
             throw MappingError.missingCriticalField(field: field)
         }
         return date

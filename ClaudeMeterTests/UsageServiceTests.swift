@@ -222,6 +222,42 @@ final class UsageServiceTests: XCTestCase {
         )
     }
 
+    func test_usageFetch_withWholeSecondResetAt_showsUsage() async throws {
+        let responseData = try makeUsageResponseData(
+            sessionUtilization: TestConstants.sessionPercentage,
+            weeklyUtilization: TestConstants.weeklyPercentage,
+            sessionResetAt: "2025-01-01T00:00:00+00:00",
+            weeklyResetAt: "2025-01-08T00:00:00+00:00",
+            sonnetUtilization: TestConstants.sonnetPercentage,
+            sonnetResetAt: "2025-01-04T00:00:00+00:00"
+        )
+
+        let keychainRepository = KeychainRepositoryFake()
+        let settingsRepository = SettingsRepositoryFake()
+        let service = UsageService(
+            networkService: NetworkServiceStub(responseData: responseData),
+            cacheRepository: CacheRepositoryFake(),
+            keychainRepository: keychainRepository,
+            settingsRepository: settingsRepository
+        )
+
+        try await keychainRepository.save(
+            sessionKey: TestConstants.sessionKeyValue,
+            account: "default"
+        )
+
+        var settings = AppSettings.default
+        settings.cachedOrganizationId = UUID(uuidString: TestConstants.organizationUUIDString)
+        try await settingsRepository.save(settings)
+
+        let usageData = try await service.fetchUsage(forceRefresh: true)
+        let sonnetUsage = try XCTUnwrap(usageData.sonnetUsage)
+
+        assertDate(usageData.sessionUsage.resetAt, equalsIso8601String: TestConstants.sessionResetDateString)
+        assertDate(usageData.weeklyUsage.resetAt, equalsIso8601String: TestConstants.weeklyResetDateString)
+        assertDate(sonnetUsage.resetAt, equalsIso8601String: TestConstants.sonnetResetDateString)
+    }
+
     func test_usageFetch_withMalformedResetAt_surfacesInvalidResponse() async throws {
         let responseData = try makeUsageResponseData(
             sessionUtilization: TestConstants.sessionPercentage,
